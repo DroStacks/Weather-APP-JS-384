@@ -9,9 +9,7 @@ let activeCity = "Glendale, California";
 let activeTimezone = "America/Los_Angeles";
 let lastLocalDate = "";
 let loading = false;
-let weatherValidTime = null;
 
-// Dynamic weather backgrounds
 const backgrounds = {
     sunny: "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05",
     cloudy: "https://images.unsplash.com/photo-1534088568595-a066f410bcda",
@@ -21,7 +19,8 @@ const backgrounds = {
     storm: "https://images.unsplash.com/photo-1605727216801-e27ce1d0cc28"
 };
 
-// Change background based on weather
+let backgroundRequest = 0;
+
 function updateBackground(description, isDay) {
     const text = description.toLowerCase();
     let theme = "sunny";
@@ -45,20 +44,22 @@ function updateBackground(description, isDay) {
     const image = backgrounds[theme] +
         "?auto=format&fit=crop&w=1920&q=85";
 
+    const request = ++backgroundRequest;
     const preload = new Image();
 
     preload.onload = function() {
+        if (request !== backgroundRequest) return;
+
         document.body.style.backgroundImage =
             `linear-gradient(
-                rgba(5, 15, 30, 0.35),
-                rgba(5, 15, 30, 0.70)
+                rgba(5,15,30,0.35),
+                rgba(5,15,30,0.70)
             ), url("${image}")`;
     };
 
     preload.src = image;
 }
 
-// Create live clock
 const clock = document.createElement("p");
 clock.id = "localClock";
 clock.className = "subtitle";
@@ -66,7 +67,6 @@ clock.style.fontSize = "15px";
 
 document.getElementById("cityName").after(clock);
 
-// Weather icons
 function getWeatherIcon(description, isDay = true) {
     const text = description.toLowerCase();
 
@@ -88,7 +88,6 @@ function getWeatherIcon(description, isDay = true) {
     return "🌡️";
 }
 
-// Get date in selected city's timezone
 function getLocalDate(timezone) {
     const parts = new Intl.DateTimeFormat("en-US", {
         timeZone: timezone,
@@ -104,11 +103,8 @@ function getLocalDate(timezone) {
     return `${values.year}-${values.month}-${values.day}`;
 }
 
-// Update live clock
 function updateClock() {
-    const now = new Date();
-
-    clock.textContent = now.toLocaleString("en-US", {
+    clock.textContent = new Date().toLocaleString("en-US", {
         timeZone: activeTimezone,
         weekday: "long",
         month: "long",
@@ -131,7 +127,6 @@ function updateClock() {
     }
 }
 
-// Fetch API data
 async function fetchJSON(url) {
     const response = await fetch(url, {
         signal: AbortSignal.timeout(15000)
@@ -144,7 +139,6 @@ async function fetchJSON(url) {
     return response.json();
 }
 
-// Find city and state
 async function findLocation(search) {
     const parts = search.split(",").map(part => part.trim());
     const city = parts[0];
@@ -204,7 +198,192 @@ async function findLocation(search) {
     return location;
 }
 
-// Retrieve weather information
+// Safely update weather cards
+function setValue(id, value) {
+    const element = document.getElementById(id);
+
+    if (element) {
+        element.textContent = value ?? "Unavailable";
+    }
+}
+
+function formatValue(value, unit = "", decimals = 0) {
+    if (value == null || !Number.isFinite(value)) {
+        return "Unavailable";
+    }
+
+    return value.toFixed(decimals) + unit;
+}
+
+// UV index categories
+function getUVStatus(value) {
+    if (value == null) return "";
+    if (value < 3) return "Low";
+    if (value < 6) return "Moderate";
+    if (value < 8) return "High";
+    if (value < 11) return "Very High";
+    return "Extreme";
+}
+
+// US Air Quality Index categories
+function getAQIStatus(value) {
+    if (value == null) return "";
+    if (value <= 50) return "Good";
+    if (value <= 100) return "Moderate";
+    if (value <= 150) return "Unhealthy for Sensitive Groups";
+    if (value <= 200) return "Unhealthy";
+    if (value <= 300) return "Very Unhealthy";
+    return "Hazardous";
+}
+
+// Format local sunrise and sunset
+function formatLocalTime(value) {
+    if (!value) return "Unavailable";
+
+    const time = value.split("T")[1];
+
+    if (!time) return "Unavailable";
+
+    const [hours, minutes] = time.split(":").map(Number);
+
+    const period = hours >= 12 ? "PM" : "AM";
+    const hour = hours % 12 || 12;
+
+    return `${hour}:${String(minutes).padStart(2, "0")} ${period}`;
+}
+
+// Find matching local hourly data
+function getHourlyIndex(times, timezone) {
+    if (!times?.length) return -1;
+
+    const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: timezone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        hourCycle: "h23"
+    }).formatToParts(new Date());
+
+    const values = Object.fromEntries(
+        parts.map(part => [part.type, part.value])
+    );
+
+    const target =
+        `${values.year}-${values.month}-${values.day}T${values.hour}:00`;
+
+    return times.indexOf(target);
+}
+
+// Retrieve additional weather and environmental data
+async function getAdvancedWeather(latitude, longitude, timezone) {
+    const coordinates =
+        "?latitude=" + latitude +
+        "&longitude=" + longitude;
+
+    const weatherURL =
+        "https://api.open-meteo.com/v1/forecast" +
+        coordinates +
+        "&current=apparent_temperature,pressure_msl,cloud_cover,wind_gusts_10m" +
+        "&hourly=visibility,dew_point_2m" +
+        "&daily=sunrise,sunset" +
+        "&temperature_unit=fahrenheit" +
+        "&wind_speed_unit=mph" +
+        "&timezone=" + encodeURIComponent(timezone) +
+        "&forecast_days=2";
+
+    const airURL =
+        "https://air-quality-api.open-meteo.com/v1/air-quality" +
+        coordinates +
+        "&current=us_aqi,pm2_5,uv_index" +
+        "&timezone=" + encodeURIComponent(timezone);
+
+    const [weatherResult, airResult] = await Promise.allSettled([
+        fetchJSON(weatherURL),
+        fetchJSON(airURL)
+    ]);
+
+    if (weatherResult.status === "fulfilled") {
+        const data = weatherResult.value;
+        const current = data.current || {};
+        const hourly = data.hourly || {};
+        const daily = data.daily || {};
+
+        const index = getHourlyIndex(hourly.time, timezone);
+
+        const visibility = hourly.visibility?.[index];
+        const dewPoint = hourly.dew_point_2m?.[index];
+
+        setValue("feelsLike",
+            formatValue(current.apparent_temperature, "°F"));
+
+        setValue("pressure",
+            formatValue(current.pressure_msl, " hPa"));
+
+        setValue("cloudCover",
+            formatValue(current.cloud_cover, "%"));
+
+        setValue("windGusts",
+            formatValue(current.wind_gusts_10m, " mph"));
+
+        setValue("visibility",
+            visibility != null
+                ? formatValue(visibility / 1609.344, " mi", 1)
+                : "Unavailable");
+
+        setValue("dewPoint",
+            formatValue(dewPoint, "°F"));
+
+        const dayIndex = daily.time?.indexOf(
+            getLocalDate(timezone)
+        ) ?? -1;
+
+        setValue("sunrise",
+            formatLocalTime(daily.sunrise?.[dayIndex]));
+
+        setValue("sunset",
+            formatLocalTime(daily.sunset?.[dayIndex]));
+
+    } else {
+        console.warn("Supplemental weather unavailable",
+            weatherResult.reason);
+
+        [
+            "feelsLike", "pressure", "cloudCover",
+            "windGusts", "visibility", "dewPoint",
+            "sunrise", "sunset"
+        ].forEach(id => setValue(id, "Unavailable"));
+    }
+
+    if (airResult.status === "fulfilled") {
+        const air = airResult.value.current || {};
+
+        setValue("aqi", formatValue(air.us_aqi));
+        setValue("aqiStatus", getAQIStatus(air.us_aqi));
+
+        setValue("uvIndex",
+            formatValue(air.uv_index, "", 1));
+
+        setValue("uvStatus", getUVStatus(air.uv_index));
+
+        setValue("pm25",
+            formatValue(air.pm2_5, " µg/m³", 1));
+
+    } else {
+        console.warn("Air quality unavailable", airResult.reason);
+
+        setValue("aqi", "Unavailable");
+        setValue("aqiStatus", "");
+        setValue("uvIndex", "Unavailable");
+        setValue("uvStatus", "");
+        setValue("pm25", "Unavailable");
+    }
+
+    // US pollen requires a separate supported provider
+    setValue("pollen", "Unavailable");
+}
+
+// Main weather function
 async function getWeather(city, automatic = false) {
     if (loading) return;
 
@@ -241,37 +420,43 @@ async function getWeather(city, automatic = false) {
         activeTimezone = points.properties.timeZone;
         activeCity = city;
         lastLocalDate = getLocalDate(activeTimezone);
-        weatherValidTime = new Date(current.startTime);
 
-        document.getElementById("cityName").textContent =
-            location.name + ", " + location.admin1;
+        const weatherValidTime = new Date(current.startTime);
+
+        setValue("cityName",
+            location.name + ", " + location.admin1);
 
         updateClock();
 
-        // Change background dynamically
         updateBackground(
             current.shortForecast,
             current.isDaytime
         );
 
-        document.getElementById("temperature").textContent =
-            current.temperature + "°" + current.temperatureUnit;
+        setValue("temperature",
+            current.temperature + "°" + current.temperatureUnit);
 
-        document.getElementById("weatherIcon").textContent =
-            getWeatherIcon(current.shortForecast, current.isDaytime);
+        setValue("weatherIcon",
+            getWeatherIcon(
+                current.shortForecast,
+                current.isDaytime
+            ));
 
-        document.getElementById("description").textContent =
-            current.shortForecast;
+        setValue("description", current.shortForecast);
 
-        document.getElementById("humidity").textContent =
-            current.relativeHumidity?.value != null
-                ? current.relativeHumidity.value + "%"
-                : "Unavailable";
+        setValue("humidity",
+            formatValue(current.relativeHumidity?.value, "%"));
 
-        document.getElementById("wind").textContent =
-            current.windSpeed;
+        setValue("wind", current.windSpeed);
 
-        // Group forecast periods by date
+        setValue("windDirection", current.windDirection);
+
+        setValue("precipitation",
+            formatValue(
+                current.probabilityOfPrecipitation?.value,
+                "%"
+            ));
+
         const days = {};
 
         periods.forEach(period => {
@@ -298,7 +483,6 @@ async function getWeather(city, automatic = false) {
         const forecast = document.getElementById("forecast");
         forecast.innerHTML = "";
 
-        // Display five complete forecast days
         Object.entries(days)
             .filter(([date, day]) =>
                 date >= lastLocalDate &&
@@ -307,7 +491,6 @@ async function getWeather(city, automatic = false) {
             )
             .slice(0, 5)
             .forEach(([date, day]) => {
-
                 const dayName = new Date(date + "T12:00:00Z")
                     .toLocaleDateString("en-US", {
                         weekday: "short",
@@ -329,7 +512,13 @@ async function getWeather(city, automatic = false) {
                 forecast.appendChild(card);
             });
 
-        document.getElementById("updated").textContent =
+        await getAdvancedWeather(
+            latitude,
+            longitude,
+            activeTimezone
+        );
+
+        setValue("updated",
             "Forecast valid: " +
             weatherValidTime.toLocaleString("en-US", {
                 timeZone: activeTimezone,
@@ -339,15 +528,17 @@ async function getWeather(city, automatic = false) {
             new Date().toLocaleTimeString("en-US", {
                 timeZone: activeTimezone
             }) +
-            " | Auto-refresh: 5 min";
+            " | Auto-refresh: 5 min"
+        );
 
         document.querySelector("footer").innerHTML =
-            'Weather data provided by ' +
+            'Weather data: ' +
             '<a href="https://www.weather.gov/">' +
             'National Weather Service</a>' +
-            ' | Location data by ' +
+            ' | Supplemental data and geocoding: ' +
             '<a href="https://open-meteo.com/">Open-Meteo</a>' +
-            ' | Photography by ' +
+            ' | Air quality: CAMS / Open-Meteo' +
+            ' | Photography: ' +
             '<a href="https://unsplash.com/">Unsplash</a>';
 
         weatherSection.hidden = false;
@@ -367,7 +558,6 @@ async function getWeather(city, automatic = false) {
     }
 }
 
-// Handle search
 form.addEventListener("submit", function(event) {
     event.preventDefault();
 
@@ -378,21 +568,17 @@ form.addEventListener("submit", function(event) {
     }
 });
 
-// Update clock every second
 setInterval(updateClock, 1000);
 
-// Refresh weather every five minutes
 setInterval(() => {
     getWeather(activeCity, true);
 }, 300000);
 
-// Refresh when returning to the browser tab
 document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
         getWeather(activeCity, true);
     }
 });
 
-// Default location
 cityInput.value = activeCity;
 getWeather(activeCity);
