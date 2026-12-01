@@ -10,6 +10,7 @@ let activeTimezone = "America/Los_Angeles";
 let lastLocalDate = "";
 let loading = false;
 
+// Dynamic weather backgrounds
 const backgrounds = {
     sunny: "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05",
     cloudy: "https://images.unsplash.com/photo-1534088568595-a066f410bcda",
@@ -60,6 +61,7 @@ function updateBackground(description, isDay) {
     preload.src = image;
 }
 
+// Create live local clock
 const clock = document.createElement("p");
 clock.id = "localClock";
 clock.className = "subtitle";
@@ -67,6 +69,7 @@ clock.style.fontSize = "15px";
 
 document.getElementById("cityName").after(clock);
 
+// Weather icons
 function getWeatherIcon(description, isDay = true) {
     const text = description.toLowerCase();
 
@@ -88,6 +91,7 @@ function getWeatherIcon(description, isDay = true) {
     return "🌡️";
 }
 
+// Get local date
 function getLocalDate(timezone) {
     const parts = new Intl.DateTimeFormat("en-US", {
         timeZone: timezone,
@@ -103,6 +107,7 @@ function getLocalDate(timezone) {
     return `${values.year}-${values.month}-${values.day}`;
 }
 
+// Update live clock
 function updateClock() {
     clock.textContent = new Date().toLocaleString("en-US", {
         timeZone: activeTimezone,
@@ -127,6 +132,7 @@ function updateClock() {
     }
 }
 
+// Fetch JSON from APIs
 async function fetchJSON(url) {
     const response = await fetch(url, {
         signal: AbortSignal.timeout(15000)
@@ -139,6 +145,7 @@ async function fetchJSON(url) {
     return response.json();
 }
 
+// Convert city name to coordinates
 async function findLocation(search) {
     const parts = search.split(",").map(part => part.trim());
     const city = parts[0];
@@ -207,6 +214,7 @@ function setValue(id, value) {
     }
 }
 
+// Format numerical values
 function formatValue(value, unit = "", decimals = 0) {
     if (value == null || !Number.isFinite(value)) {
         return "Unavailable";
@@ -236,7 +244,7 @@ function getAQIStatus(value) {
     return "Hazardous";
 }
 
-// Format local sunrise and sunset
+// Format sunrise and sunset
 function formatLocalTime(value) {
     if (!value) return "Unavailable";
 
@@ -252,7 +260,7 @@ function formatLocalTime(value) {
     return `${hour}:${String(minutes).padStart(2, "0")} ${period}`;
 }
 
-// Find matching local hourly data
+// Match current local hour
 function getHourlyIndex(times, timezone) {
     if (!times?.length) return -1;
 
@@ -275,7 +283,7 @@ function getHourlyIndex(times, timezone) {
     return times.indexOf(target);
 }
 
-// Retrieve additional weather and environmental data
+// Advanced weather and environmental data
 async function getAdvancedWeather(latitude, longitude, timezone) {
     const coordinates =
         "?latitude=" + latitude +
@@ -292,10 +300,11 @@ async function getAdvancedWeather(latitude, longitude, timezone) {
         "&timezone=" + encodeURIComponent(timezone) +
         "&forecast_days=2";
 
+    // Air quality API including PM10
     const airURL =
         "https://air-quality-api.open-meteo.com/v1/air-quality" +
         coordinates +
-        "&current=us_aqi,pm2_5,uv_index" +
+        "&current=us_aqi,pm2_5,pm10,uv_index" +
         "&timezone=" + encodeURIComponent(timezone);
 
     const [weatherResult, airResult] = await Promise.allSettled([
@@ -358,29 +367,37 @@ async function getAdvancedWeather(latitude, longitude, timezone) {
     if (airResult.status === "fulfilled") {
         const air = airResult.value.current || {};
 
-        setValue("aqi", formatValue(air.us_aqi));
-        setValue("aqiStatus", getAQIStatus(air.us_aqi));
+        setValue("aqi",
+            formatValue(air.us_aqi));
+
+        setValue("aqiStatus",
+            getAQIStatus(air.us_aqi));
 
         setValue("uvIndex",
             formatValue(air.uv_index, "", 1));
 
-        setValue("uvStatus", getUVStatus(air.uv_index));
+        setValue("uvStatus",
+            getUVStatus(air.uv_index));
 
+        // Fine particulate matter
         setValue("pm25",
             formatValue(air.pm2_5, " µg/m³", 1));
 
+        // PM10 particulate matter
+        setValue("pm10",
+            formatValue(air.pm10, " µg/m³", 1));
+
     } else {
-        console.warn("Air quality unavailable", airResult.reason);
+        console.warn("Air quality unavailable",
+            airResult.reason);
 
         setValue("aqi", "Unavailable");
         setValue("aqiStatus", "");
         setValue("uvIndex", "Unavailable");
         setValue("uvStatus", "");
         setValue("pm25", "Unavailable");
+        setValue("pm10", "Unavailable");
     }
-
-    // US pollen requires a separate supported provider
-    setValue("pollen", "Unavailable");
 }
 
 // Main weather function
@@ -457,6 +474,7 @@ async function getWeather(city, automatic = false) {
                 "%"
             ));
 
+        // Group daily forecast periods
         const days = {};
 
         periods.forEach(period => {
@@ -483,6 +501,7 @@ async function getWeather(city, automatic = false) {
         const forecast = document.getElementById("forecast");
         forecast.innerHTML = "";
 
+        // Display five complete forecast days
         Object.entries(days)
             .filter(([date, day]) =>
                 date >= lastLocalDate &&
@@ -512,6 +531,7 @@ async function getWeather(city, automatic = false) {
                 forecast.appendChild(card);
             });
 
+        // Retrieve advanced weather data
         await getAdvancedWeather(
             latitude,
             longitude,
@@ -531,6 +551,7 @@ async function getWeather(city, automatic = false) {
             " | Auto-refresh: 5 min"
         );
 
+        // Data source attribution
         document.querySelector("footer").innerHTML =
             'Weather data: ' +
             '<a href="https://www.weather.gov/">' +
@@ -558,6 +579,7 @@ async function getWeather(city, automatic = false) {
     }
 }
 
+// Handle city search
 form.addEventListener("submit", function(event) {
     event.preventDefault();
 
@@ -568,17 +590,21 @@ form.addEventListener("submit", function(event) {
     }
 });
 
+// Update clock every second
 setInterval(updateClock, 1000);
 
+// Refresh weather every five minutes
 setInterval(() => {
     getWeather(activeCity, true);
 }, 300000);
 
+// Refresh when returning to browser tab
 document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
         getWeather(activeCity, true);
     }
 });
 
+// Load default city
 cityInput.value = activeCity;
 getWeather(activeCity);
