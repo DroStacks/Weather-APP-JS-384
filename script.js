@@ -1,38 +1,39 @@
 
-// Get HTML elements
 const form = document.getElementById("searchForm");
 const cityInput = document.getElementById("cityInput");
 const weatherSection = document.getElementById("weather");
 const message = document.getElementById("message");
 const button = form.querySelector("button");
 
-// Convert weather codes into descriptions and icons
-function getWeatherCondition(code) {
-    if (code === 0)
-        return ["Clear sky", "☀️"];
+// Convert weather descriptions into icons
+function getWeatherIcon(description, isDay = true) {
+    const text = description.toLowerCase();
 
-    if (code === 1 || code === 2)
-        return ["Partly cloudy", "🌤️"];
+    if (text.includes("thunder")) return "⛈️";
+    if (text.includes("snow")) return "❄️";
+    if (text.includes("rain") || text.includes("shower")) return "🌧️";
+    if (text.includes("fog")) return "🌫️";
+    if (text.includes("partly") || text.includes("mostly sunny"))
+        return isDay ? "🌤️" : "☁️";
+    if (text.includes("cloud") || text.includes("overcast"))
+        return "☁️";
+    if (text.includes("sunny") || text.includes("clear"))
+        return isDay ? "☀️" : "🌙";
 
-    if (code === 3)
-        return ["Overcast", "☁️"];
+    return "🌡️";
+}
 
-    if (code === 45 || code === 48)
-        return ["Foggy", "🌫️"];
+// Fetch JSON data with a timeout
+async function fetchJSON(url) {
+    const response = await fetch(url, {
+        signal: AbortSignal.timeout(15000)
+    });
 
-    if ([51, 53, 55, 56, 57].includes(code))
-        return ["Drizzle", "🌦️"];
+    if (!response.ok) {
+        throw new Error("API request failed: " + response.status);
+    }
 
-    if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code))
-        return ["Rain", "🌧️"];
-
-    if ([71, 73, 75, 77, 85, 86].includes(code))
-        return ["Snow", "❄️"];
-
-    if ([95, 96, 99].includes(code))
-        return ["Thunderstorm", "⛈️"];
-
-    return ["Unknown conditions", "🌡️"];
+    return response.json();
 }
 
 // Retrieve weather information
@@ -42,121 +43,150 @@ async function getWeather(city) {
     button.disabled = true;
 
     try {
-        // Convert city name into geographic coordinates
+        // Find US city coordinates
         const geoURL =
             "https://geocoding-api.open-meteo.com/v1/search" +
             "?name=" + encodeURIComponent(city) +
-            "&count=1&language=en&format=json";
+            "&count=10&language=en&format=json&countryCode=US";
 
-        const geoResponse = await fetch(geoURL);
+        const geoData = await fetchJSON(geoURL);
 
-        if (!geoResponse.ok) {
-            throw new Error("Location service unavailable.");
+        const location = geoData.results?.find(
+            result => result.country_code === "US"
+        );
+
+        if (!location) {
+            throw new Error("US city not found. Try another city.");
         }
 
-        const geoData = await geoResponse.json();
+        const latitude = location.latitude.toFixed(4);
+        const longitude = location.longitude.toFixed(4);
 
-        if (!geoData.results || geoData.results.length === 0) {
-            throw new Error("City not found. Try another city.");
-        }
+        // Retrieve NWS weather endpoints
+        const pointsURL =
+            "https://api.weather.gov/points/" +
+            latitude + "," + longitude;
 
-        const location = geoData.results[0];
+        const points = await fetchJSON(pointsURL);
 
-        // Request current weather and five-day forecast
-        const weatherURL =
-            "https://api.open-meteo.com/v1/forecast" +
-            "?latitude=" + location.latitude +
-            "&longitude=" + location.longitude +
-            "&current=temperature_2m,relative_humidity_2m," +
-            "weather_code,wind_speed_10m,is_day" +
-            "&daily=weather_code,temperature_2m_max," +
-            "temperature_2m_min" +
-            "&temperature_unit=fahrenheit" +
-            "&wind_speed_unit=mph" +
-            "&timezone=auto&forecast_days=5";
+        // Retrieve daily and hourly forecasts
+        const [dailyData, hourlyData] = await Promise.all([
+            fetchJSON(points.properties.forecast),
+            fetchJSON(points.properties.forecastHourly)
+        ]);
 
-        const response = await fetch(weatherURL);
+        const current = hourlyData.properties.periods[0];
+        const periods = dailyData.properties.periods;
 
-        if (!response.ok) {
-            throw new Error("Weather service unavailable.");
-        }
-
-        const data = await response.json();
-        const current = data.current;
-
-        const [description, icon] =
-            getWeatherCondition(current.weather_code);
-
-        // Display current weather
+        // Display location
         document.getElementById("cityName").textContent =
-            [location.name, location.admin1, location.country]
-                .filter(Boolean).join(", ");
+            location.name + ", " + location.admin1;
 
+        // Display current hourly weather estimate
         document.getElementById("temperature").textContent =
-            Math.round(current.temperature_2m) + "°F";
+            current.temperature + "°" + current.temperatureUnit;
 
         document.getElementById("weatherIcon").textContent =
-            current.weather_code === 0 && current.is_day === 0
-                ? "🌙" : icon;
+            getWeatherIcon(current.shortForecast, current.isDaytime);
 
         document.getElementById("description").textContent =
-            description;
+            current.shortForecast;
 
         document.getElementById("humidity").textContent =
-            current.relative_humidity_2m + "%";
+            current.relativeHumidity?.value != null
+                ? current.relativeHumidity.value + "%"
+                : "Unavailable";
 
         document.getElementById("wind").textContent =
-            Math.round(current.wind_speed_10m) + " mph";
+            current.windSpeed;
 
         document.getElementById("updated").textContent =
-            "Weather valid at: " +
-            current.time.replace("T", " ") + " (local time)";
+            "Hourly forecast valid at: " +
+            new Date(current.startTime).toLocaleString("en-US", {
+                timeZone: points.properties.timeZone
+            });
 
-        // Generate five-day forecast cards
+        // Group forecast periods by date
+        const days = {};
+
+        periods.forEach(period => {
+            const date = period.startTime.substring(0, 10);
+
+            if (!days[date]) {
+                days[date] = {
+                    high: null,
+                    low: null,
+                    description: period.shortForecast,
+                    isDay: period.isDaytime
+                };
+            }
+
+            if (period.isDaytime) {
+                days[date].high = period.temperature;
+                days[date].description = period.shortForecast;
+                days[date].isDay = true;
+            } else {
+                days[date].low = period.temperature;
+            }
+        });
+
+        // Display five-day forecast
         const forecast = document.getElementById("forecast");
         forecast.innerHTML = "";
 
-        data.daily.time.forEach((date, index) => {
-            const day = new Date(date + "T12:00:00")
-                .toLocaleDateString("en-US", {
-                    weekday: "short"
-                });
+        Object.entries(days)
+            .slice(0, 5)
+            .forEach(([date, day]) => {
+                const dayName = new Date(date + "T12:00:00")
+                    .toLocaleDateString("en-US", {
+                        weekday: "short"
+                    });
 
-            const [, dayIcon] =
-                getWeatherCondition(data.daily.weather_code[index]);
+                const card = document.createElement("div");
+                card.className = "forecast-card";
 
-            const high = Math.round(
-                data.daily.temperature_2m_max[index]
-            );
+                const high = day.high !== null
+                    ? day.high + "°"
+                    : "N/A";
 
-            const low = Math.round(
-                data.daily.temperature_2m_min[index]
-            );
+                const low = day.low !== null
+                    ? day.low + "°"
+                    : "N/A";
 
-            const card = document.createElement("div");
-            card.className = "forecast-card";
+                card.innerHTML = `
+                    <p>${dayName}</p>
+                    <div class="forecast-icon">
+                        ${getWeatherIcon(day.description, day.isDay)}
+                    </div>
+                    <p><strong>${high}</strong></p>
+                    <p class="low">${low}</p>
+                `;
 
-            card.innerHTML = `
-                <p>${day}</p>
-                <div class="forecast-icon">${dayIcon}</div>
-                <p><strong>${high}°</strong></p>
-                <p class="low">${low}°</p>
-            `;
+                forecast.appendChild(card);
+            });
 
-            forecast.appendChild(card);
-        });
+        // Update weather data attribution
+        document.querySelector("footer").innerHTML =
+            'Weather data provided by ' +
+            '<a href="https://www.weather.gov/">National Weather Service</a>';
 
         weatherSection.hidden = false;
         message.textContent = "";
 
     } catch (error) {
-        message.textContent = error.message;
+        console.error(error);
+
+        message.textContent =
+            error.name === "TimeoutError"
+                ? "Request timed out. Please try again."
+                : error.message;
+
     } finally {
         button.disabled = false;
     }
 }
 
-// Handle search form submission
+// Handle city searches
 form.addEventListener("submit", function(event) {
     event.preventDefault();
 
@@ -167,5 +197,5 @@ form.addEventListener("submit", function(event) {
     }
 });
 
-// Display Los Angeles weather when the page loads
-getWeather("Los Angeles");
+// Load Glendale by default
+getWeather("Glendale");
