@@ -11,11 +11,11 @@
 
     <main class="container">
         <h1>🌤 Weather App</h1>
-        <p class="subtitle">Current weather and daily forecasts</p>
+        <p class="subtitle">Live weather and environmental conditions</p>
 
         <form id="searchForm" class="search">
             <input type="text" id="cityInput"
-                   placeholder="Enter a city"
+                   placeholder="Enter city, state"
                    aria-label="City name" required>
             <button type="submit">Search</button>
         </form>
@@ -30,15 +30,89 @@
             <p id="description"></p>
 
             <div class="details">
+
+                <div class="detail-card">
+                    <p>🌡️ Feels Like</p>
+                    <h3 id="feelsLike">--</h3>
+                </div>
+
                 <div class="detail-card">
                     <p>💧 Humidity</p>
-                    <h3 id="humidity"></h3>
+                    <h3 id="humidity">--</h3>
                 </div>
 
                 <div class="detail-card">
                     <p>💨 Wind Speed</p>
-                    <h3 id="wind"></h3>
+                    <h3 id="wind">--</h3>
                 </div>
+
+                <div class="detail-card">
+                    <p>🧭 Wind Direction</p>
+                    <h3 id="windDirection">--</h3>
+                </div>
+
+                <div class="detail-card">
+                    <p>☀️ UV Index</p>
+                    <h3 id="uvIndex">--</h3>
+                    <p id="uvStatus"></p>
+                </div>
+
+                <div class="detail-card">
+                    <p>🏭 Air Quality</p>
+                    <h3 id="aqi">--</h3>
+                    <p id="aqiStatus"></p>
+                </div>
+
+                <div class="detail-card">
+                    <p>🌿 Pollen</p>
+                    <h3 id="pollen">Unavailable</h3>
+                </div>
+
+                <div class="detail-card">
+                    <p>🌧️ Chance of Rain / Snow</p>
+                    <h3 id="precipitation">--</h3>
+                </div>
+
+                <div class="detail-card">
+                    <p>👁️ Visibility</p>
+                    <h3 id="visibility">--</h3>
+                </div>
+
+                <div class="detail-card">
+                    <p>📊 Air Pressure</p>
+                    <h3 id="pressure">--</h3>
+                </div>
+
+                <div class="detail-card">
+                    <p>💦 Dew Point</p>
+                    <h3 id="dewPoint">--</h3>
+                </div>
+
+                <div class="detail-card">
+                    <p>☁️ Cloud Coverage</p>
+                    <h3 id="cloudCover">--</h3>
+                </div>
+
+                <div class="detail-card">
+                    <p>🌬️ Wind Gusts</p>
+                    <h3 id="windGusts">--</h3>
+                </div>
+
+                <div class="detail-card">
+                    <p>🌫️ PM2.5 Particles</p>
+                    <h3 id="pm25">--</h3>
+                </div>
+
+                <div class="detail-card">
+                    <p>🌅 Sunrise</p>
+                    <h3 id="sunrise">--</h3>
+                </div>
+
+                <div class="detail-card">
+                    <p>🌇 Sunset</p>
+                    <h3 id="sunset">--</h3>
+                </div>
+
             </div>
 
             <h2>5-Day Forecast</h2>
@@ -49,7 +123,13 @@
 
         <footer>
             Weather data provided by
-            <a href="https://open-meteo.com/">Open-Meteo</a>
+            <a href="https://www.weather.gov/">
+                National Weather Service
+            </a>
+            |
+            <a href="https://open-meteo.com/">
+                Open-Meteo
+            </a>
         </footer>
     </main>
 
