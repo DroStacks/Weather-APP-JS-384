@@ -5,7 +5,6 @@ const weatherSection = document.getElementById("weather");
 const message = document.getElementById("message");
 const button = form.querySelector("button");
 
-// Convert weather descriptions into icons
 function getWeatherIcon(description, isDay = true) {
     const text = description.toLowerCase();
 
@@ -23,7 +22,6 @@ function getWeatherIcon(description, isDay = true) {
     return "🌡️";
 }
 
-// Fetch JSON data with a timeout
 async function fetchJSON(url) {
     const response = await fetch(url, {
         signal: AbortSignal.timeout(15000)
@@ -36,40 +34,80 @@ async function fetchJSON(url) {
     return response.json();
 }
 
-// Retrieve weather information
+// Find the correct city and state
+async function findLocation(search) {
+    const parts = search.split(",").map(part => part.trim());
+    const city = parts[0];
+    const state = parts[1]?.toLowerCase();
+
+    const geoURL =
+        "https://geocoding-api.open-meteo.com/v1/search" +
+        "?name=" + encodeURIComponent(city) +
+        "&count=100&language=en&format=json&countryCode=US";
+
+    const geoData = await fetchJSON(geoURL);
+
+    const results = (geoData.results || []).filter(
+        result => result.country_code === "US"
+    );
+
+    const stateNames = {
+        ca: "california",
+        az: "arizona",
+        ny: "new york",
+        tx: "texas",
+        fl: "florida",
+        nv: "nevada",
+        wa: "washington",
+        il: "illinois",
+        or: "oregon",
+        co: "colorado",
+        ma: "massachusetts",
+        pa: "pennsylvania",
+        nj: "new jersey",
+        hi: "hawaii",
+        ak: "alaska"
+    };
+
+    const targetState = stateNames[state] || state;
+
+    let location;
+
+    if (targetState) {
+        location = results.find(result =>
+            result.admin1?.toLowerCase() === targetState
+        );
+    } else {
+        location = results.find(result =>
+            result.name.toLowerCase() === city.toLowerCase() &&
+            result.admin1 === "California"
+        ) || results[0];
+    }
+
+    if (!location) {
+        throw new Error("City not found. Try City, State.");
+    }
+
+    return location;
+}
+
 async function getWeather(city) {
     message.textContent = "Loading weather...";
     weatherSection.hidden = true;
     button.disabled = true;
 
     try {
-        // Find US city coordinates
-        const geoURL =
-            "https://geocoding-api.open-meteo.com/v1/search" +
-            "?name=" + encodeURIComponent(city) +
-            "&count=10&language=en&format=json&countryCode=US";
-
-        const geoData = await fetchJSON(geoURL);
-
-        const location = geoData.results?.find(
-            result => result.country_code === "US"
-        );
-
-        if (!location) {
-            throw new Error("US city not found. Try another city.");
-        }
+        const location = await findLocation(city);
 
         const latitude = location.latitude.toFixed(4);
         const longitude = location.longitude.toFixed(4);
 
-        // Retrieve NWS weather endpoints
         const pointsURL =
             "https://api.weather.gov/points/" +
             latitude + "," + longitude;
 
         const points = await fetchJSON(pointsURL);
 
-        // Retrieve daily and hourly forecasts
         const [dailyData, hourlyData] = await Promise.all([
             fetchJSON(points.properties.forecast),
             fetchJSON(points.properties.forecastHourly)
@@ -78,11 +116,9 @@ async function getWeather(city) {
         const current = hourlyData.properties.periods[0];
         const periods = dailyData.properties.periods;
 
-        // Display location
         document.getElementById("cityName").textContent =
             location.name + ", " + location.admin1;
 
-        // Display current hourly weather estimate
         document.getElementById("temperature").textContent =
             current.temperature + "°" + current.temperatureUnit;
 
@@ -106,7 +142,6 @@ async function getWeather(city) {
                 timeZone: points.properties.timeZone
             });
 
-        // Group forecast periods by date
         const days = {};
 
         periods.forEach(period => {
@@ -130,7 +165,6 @@ async function getWeather(city) {
             }
         });
 
-        // Display five-day forecast
         const forecast = document.getElementById("forecast");
         forecast.innerHTML = "";
 
@@ -165,7 +199,6 @@ async function getWeather(city) {
                 forecast.appendChild(card);
             });
 
-        // Update weather data attribution
         document.querySelector("footer").innerHTML =
             'Weather data provided by ' +
             '<a href="https://www.weather.gov/">National Weather Service</a>';
@@ -186,7 +219,6 @@ async function getWeather(city) {
     }
 }
 
-// Handle city searches
 form.addEventListener("submit", function(event) {
     event.preventDefault();
 
@@ -197,5 +229,6 @@ form.addEventListener("submit", function(event) {
     }
 });
 
-// Load Glendale by default
-getWeather("Glendale");
+// Default location
+cityInput.value = "Glendale, California";
+getWeather("Glendale, California");
