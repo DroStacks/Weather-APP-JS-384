@@ -5,134 +5,154 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Weather App</title>
+
     <link rel="stylesheet" href="style.css">
+
+    <link rel="stylesheet"
+        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 </head>
 <body>
 
-    <main class="container">
+<main class="container">
+
+    <header>
         <h1>🌤 Weather App</h1>
         <p class="subtitle">Live weather and environmental conditions</p>
+    </header>
 
-        <form id="searchForm" class="search">
-            <input type="text" id="cityInput"
-                   placeholder="Enter city, state"
-                   aria-label="City name" required>
-            <button type="submit">Search</button>
-        </form>
+    <form id="searchForm" class="search">
+        <input type="text" id="cityInput"
+            placeholder="Enter city, state"
+            aria-label="City name" required>
+        <button type="submit">Search</button>
+    </form>
 
-        <p id="message" role="status"></p>
+    <p id="message" role="status"></p>
 
-        <section id="weather" hidden>
-            <h2 id="cityName"></h2>
+    <section id="weather" hidden>
 
-            <div id="weatherIcon" class="weather-icon"></div>
-            <div id="temperature" class="temperature"></div>
-            <p id="description"></p>
+        <h2 id="cityName"></h2>
+        <p id="localClock" class="subtitle"></p>
 
-            <div class="details">
+        <div id="weatherIcon" class="weather-icon"></div>
+        <div id="temperature" class="temperature"></div>
+        <p id="description"></p>
 
-                <div class="detail-card">
-                    <p>🌡️ Feels Like</p>
-                    <h3 id="feelsLike">--</h3>
-                </div>
+        <div id="mainAlerts" class="alerts"></div>
 
-                <div class="detail-card">
-                    <p>💧 Humidity</p>
-                    <h3 id="humidity">--</h3>
-                </div>
+        <h2>5-Day Forecast</h2>
+        <p class="subtitle">Select a day to explore its detailed forecast</p>
 
-                <div class="detail-card">
-                    <p>💨 Wind Speed</p>
-                    <h3 id="wind">--</h3>
-                </div>
+        <div id="forecast" class="forecast"></div>
 
-                <div class="detail-card">
-                    <p>🧭 Wind Direction</p>
-                    <h3 id="windDirection">--</h3>
-                </div>
+        <h2>Current Conditions</h2>
 
-                <div class="detail-card">
-                    <p>☀️ UV Index</p>
-                    <h3 id="uvIndex">--</h3>
-                    <p id="uvStatus"></p>
-                </div>
+        <div class="details" id="currentMetrics"></div>
 
-                <div class="detail-card">
-                    <p>🏭 Air Quality</p>
-                    <h3 id="aqi">--</h3>
-                    <p id="aqiStatus"></p>
-                </div>
+        <p id="updated" class="subtitle"></p>
 
-                <div class="detail-card">
-                    <p>🌫️ PM10 Particles</p>
-                    <h3 id="pm10">--</h3>
-                </div>
+    </section>
 
-                <div class="detail-card">
-                    <p>🌧️ Chance of Rain / Snow</p>
-                    <h3 id="precipitation">--</h3>
-                </div>
+    <footer>
+        Weather:
+        <a href="https://www.weather.gov/">National Weather Service</a>
+        |
+        <a href="https://open-meteo.com/">Open-Meteo</a>
+        |
+        Air quality: CAMS
+        |
+        <a href="https://unsplash.com/">Unsplash</a>
+    </footer>
 
-                <div class="detail-card">
-                    <p>👁️ Visibility</p>
-                    <h3 id="visibility">--</h3>
-                </div>
+</main>
 
-                <div class="detail-card">
-                    <p>📊 Air Pressure</p>
-                    <h3 id="pressure">--</h3>
-                </div>
+<!-- Expanded daily forecast -->
 
-                <div class="detail-card">
-                    <p>💦 Dew Point</p>
-                    <h3 id="dewPoint">--</h3>
-                </div>
+<dialog id="dayDialog" class="day-dialog">
 
-                <div class="detail-card">
-                    <p>☁️ Cloud Coverage</p>
-                    <h3 id="cloudCover">--</h3>
-                </div>
+    <div class="dialog-header">
+        <div>
+            <h2 id="dayTitle"></h2>
+            <p id="dayLocation" class="subtitle"></p>
+        </div>
 
-                <div class="detail-card">
-                    <p>🌬️ Wind Gusts</p>
-                    <h3 id="windGusts">--</h3>
-                </div>
+        <button id="closeDialog" class="close-button"
+            aria-label="Close detailed forecast">✕</button>
+    </div>
 
-                <div class="detail-card">
-                    <p>🌫️ PM2.5 Particles</p>
-                    <h3 id="pm25">--</h3>
-                </div>
+    <div class="day-hero">
+        <div id="dayIcon" class="weather-icon"></div>
+        <div id="dayTemperature" class="temperature"></div>
+        <p id="dayDescription"></p>
+        <p id="dayHighLow"></p>
+    </div>
 
-                <div class="detail-card">
-                    <p>🌅 Sunrise</p>
-                    <h3 id="sunrise">--</h3>
-                </div>
+    <div id="dayAlerts" class="alerts"></div>
 
-                <div class="detail-card">
-                    <p>🌇 Sunset</p>
-                    <h3 id="sunset">--</h3>
-                </div>
+    <section class="panel">
+        <h2>Hourly Forecast</h2>
+        <p class="subtitle">Local time · Scroll to explore</p>
+        <div id="hourlyForecast" class="hourly-scroll"></div>
+    </section>
 
-            </div>
+    <section class="panel">
+        <h2>Precipitation</h2>
+        <p class="subtitle">Hourly forecast rainfall and snowfall water equivalent</p>
+        <div id="rainChart" class="rain-scroll"></div>
+    </section>
 
-            <h2>5-Day Forecast</h2>
-            <div id="forecast" class="forecast"></div>
+    <section class="panel">
+        <h2>Daily Weather Summary</h2>
+        <p id="daySummary"></p>
+    </section>
 
-            <p id="updated" class="subtitle"></p>
+    <section class="panel">
+        <h2>Radar and Maps</h2>
+        <p class="subtitle">Latest available radar imagery, not future radar</p>
+        <div id="radarMap"></div>
+        <p id="radarStatus" class="subtitle"></p>
+    </section>
+
+    <h2>Weather and Environmental Conditions</h2>
+
+    <div id="dayMetrics" class="details"></div>
+
+    <div class="visual-grid">
+
+        <section class="panel">
+            <h2>Wind</h2>
+            <div id="windCompass"></div>
         </section>
 
-        <footer>
-            Weather data provided by
-            <a href="https://www.weather.gov/">
-                National Weather Service
-            </a>
-            |
-            <a href="https://open-meteo.com/">
-                Open-Meteo
-            </a>
-        </footer>
-    </main>
+        <section class="panel">
+            <h2>Atmospheric Pressure</h2>
+            <div id="pressureGauge"></div>
+        </section>
 
-    <script src="script.js"></script>
+    </div>
+
+    <section class="panel">
+        <h2>Sunrise and Sunset</h2>
+        <div id="sunChart"></div>
+    </section>
+
+    <section class="panel">
+        <h2>Moon and Astronomy</h2>
+        <div id="moonInfo"></div>
+    </section>
+
+    <footer>
+        Daily forecasts and environmental data are estimates.
+        Official alerts are provided by the National Weather Service.
+    </footer>
+
+</dialog>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.js"></script>
+
+<script src="script.js"></script>
+
 </body>
 </html>
