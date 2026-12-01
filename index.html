@@ -1,0 +1,58 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather App</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <main class="container">
+        <h1>🌤 Weather App</h1>
+        <p class="subtitle">Current weather and daily forecasts</p>
+
+        <form id="searchForm" class="search">
+            <input type="text" id="cityInput"
+                   placeholder="Enter a city"
+                   aria-label="City name" required>
+            <button type="submit">Search</button>
+        </form>
+
+        <p id="message" role="status"></p>
+
+        <section id="weather" hidden>
+            <h2 id="cityName"></h2>
+
+            <div id="weatherIcon" class="weather-icon"></div>
+            <div id="temperature" class="temperature"></div>
+            <p id="description"></p>
+
+            <div class="details">
+                <div class="detail-card">
+                    <p>💧 Humidity</p>
+                    <h3 id="humidity"></h3>
+                </div>
+
+                <div class="detail-card">
+                    <p>💨 Wind Speed</p>
+                    <h3 id="wind"></h3>
+                </div>
+            </div>
+
+            <h2>5-Day Forecast</h2>
+            <div id="forecast" class="forecast"></div>
+
+            <p id="updated" class="subtitle"></p>
+        </section>
+
+        <footer>
+            Weather data provided by
+            <a href="https://open-meteo.com/">Open-Meteo</a>
+        </footer>
+    </main>
+
+    <script src="script.js"></script>
+</body>
+</html>
