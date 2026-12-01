@@ -11,6 +11,53 @@ let lastLocalDate = "";
 let loading = false;
 let weatherValidTime = null;
 
+// Dynamic weather backgrounds
+const backgrounds = {
+    sunny: "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05",
+    cloudy: "https://images.unsplash.com/photo-1534088568595-a066f410bcda",
+    rain: "https://images.unsplash.com/photo-1519692933481-e162a57d6721",
+    snow: "https://images.unsplash.com/photo-1418985991508-e47386d96a71",
+    night: "https://images.unsplash.com/photo-1475274047050-1d0c0975c63e",
+    storm: "https://images.unsplash.com/photo-1605727216801-e27ce1d0cc28"
+};
+
+// Change background based on weather
+function updateBackground(description, isDay) {
+    const text = description.toLowerCase();
+    let theme = "sunny";
+
+    if (text.includes("thunder")) {
+        theme = "storm";
+    } else if (text.includes("snow") || text.includes("sleet")) {
+        theme = "snow";
+    } else if (text.includes("rain") || text.includes("shower")) {
+        theme = "rain";
+    } else if (!isDay) {
+        theme = "night";
+    } else if (
+        text.includes("cloud") ||
+        text.includes("overcast") ||
+        text.includes("fog")
+    ) {
+        theme = "cloudy";
+    }
+
+    const image = backgrounds[theme] +
+        "?auto=format&fit=crop&w=1920&q=85";
+
+    const preload = new Image();
+
+    preload.onload = function() {
+        document.body.style.backgroundImage =
+            `linear-gradient(
+                rgba(5, 15, 30, 0.35),
+                rgba(5, 15, 30, 0.70)
+            ), url("${image}")`;
+    };
+
+    preload.src = image;
+}
+
 // Create live clock
 const clock = document.createElement("p");
 clock.id = "localClock";
@@ -25,29 +72,39 @@ function getWeatherIcon(description, isDay = true) {
 
     if (text.includes("thunder")) return "⛈️";
     if (text.includes("snow")) return "❄️";
-    if (text.includes("rain") || text.includes("shower")) return "🌧️";
+    if (text.includes("rain") || text.includes("shower"))
+        return "🌧️";
     if (text.includes("fog")) return "🌫️";
+
     if (text.includes("partly") || text.includes("mostly sunny"))
         return isDay ? "🌤️" : "☁️";
+
     if (text.includes("cloud") || text.includes("overcast"))
         return "☁️";
+
     if (text.includes("sunny") || text.includes("clear"))
         return isDay ? "☀️" : "🌙";
 
     return "🌡️";
 }
 
-// Get date in the selected city's timezone
+// Get date in selected city's timezone
 function getLocalDate(timezone) {
-    return new Intl.DateTimeFormat("en-CA", {
+    const parts = new Intl.DateTimeFormat("en-US", {
         timeZone: timezone,
         year: "numeric",
         month: "2-digit",
         day: "2-digit"
-    }).format(new Date());
+    }).formatToParts(new Date());
+
+    const values = Object.fromEntries(
+        parts.map(part => [part.type, part.value])
+    );
+
+    return `${values.year}-${values.month}-${values.day}`;
 }
 
-// Update local clock every second
+// Update live clock
 function updateClock() {
     const now = new Date();
 
@@ -64,14 +121,17 @@ function updateClock() {
 
     const currentDate = getLocalDate(activeTimezone);
 
-    // Refresh when midnight occurs in the selected city
-    if (lastLocalDate && currentDate !== lastLocalDate && !loading) {
+    if (
+        lastLocalDate &&
+        currentDate !== lastLocalDate &&
+        !loading
+    ) {
         lastLocalDate = currentDate;
         getWeather(activeCity, true);
     }
 }
 
-// Retrieve JSON data
+// Fetch API data
 async function fetchJSON(url) {
     const response = await fetch(url, {
         signal: AbortSignal.timeout(15000)
@@ -144,7 +204,7 @@ async function findLocation(search) {
     return location;
 }
 
-// Retrieve weather
+// Retrieve weather information
 async function getWeather(city, automatic = false) {
     if (loading) return;
 
@@ -188,6 +248,12 @@ async function getWeather(city, automatic = false) {
 
         updateClock();
 
+        // Change background dynamically
+        updateBackground(
+            current.shortForecast,
+            current.isDaytime
+        );
+
         document.getElementById("temperature").textContent =
             current.temperature + "°" + current.temperatureUnit;
 
@@ -205,7 +271,7 @@ async function getWeather(city, automatic = false) {
         document.getElementById("wind").textContent =
             current.windSpeed;
 
-        // Group forecasts using the city's local dates
+        // Group forecast periods by date
         const days = {};
 
         periods.forEach(period => {
@@ -263,7 +329,6 @@ async function getWeather(city, automatic = false) {
                 forecast.appendChild(card);
             });
 
-        // Display forecast and refresh timestamps
         document.getElementById("updated").textContent =
             "Forecast valid: " +
             weatherValidTime.toLocaleString("en-US", {
@@ -278,7 +343,12 @@ async function getWeather(city, automatic = false) {
 
         document.querySelector("footer").innerHTML =
             'Weather data provided by ' +
-            '<a href="https://www.weather.gov/">National Weather Service</a>';
+            '<a href="https://www.weather.gov/">' +
+            'National Weather Service</a>' +
+            ' | Location data by ' +
+            '<a href="https://open-meteo.com/">Open-Meteo</a>' +
+            ' | Photography by ' +
+            '<a href="https://unsplash.com/">Unsplash</a>';
 
         weatherSection.hidden = false;
         message.textContent = "";
@@ -316,7 +386,7 @@ setInterval(() => {
     getWeather(activeCity, true);
 }, 300000);
 
-// Refresh after returning to the browser tab
+// Refresh when returning to the browser tab
 document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
         getWeather(activeCity, true);
