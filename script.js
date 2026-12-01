@@ -5,6 +5,21 @@ const weatherSection = document.getElementById("weather");
 const message = document.getElementById("message");
 const button = form.querySelector("button");
 
+let activeCity = "Glendale, California";
+let activeTimezone = "America/Los_Angeles";
+let lastLocalDate = "";
+let loading = false;
+let weatherValidTime = null;
+
+// Create live clock
+const clock = document.createElement("p");
+clock.id = "localClock";
+clock.className = "subtitle";
+clock.style.fontSize = "15px";
+
+document.getElementById("cityName").after(clock);
+
+// Weather icons
 function getWeatherIcon(description, isDay = true) {
     const text = description.toLowerCase();
 
@@ -22,6 +37,41 @@ function getWeatherIcon(description, isDay = true) {
     return "🌡️";
 }
 
+// Get date in the selected city's timezone
+function getLocalDate(timezone) {
+    return new Intl.DateTimeFormat("en-CA", {
+        timeZone: timezone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+    }).format(new Date());
+}
+
+// Update local clock every second
+function updateClock() {
+    const now = new Date();
+
+    clock.textContent = now.toLocaleString("en-US", {
+        timeZone: activeTimezone,
+        weekday: "long",
+        month: "long",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        second: "2-digit",
+        timeZoneName: "short"
+    });
+
+    const currentDate = getLocalDate(activeTimezone);
+
+    // Refresh when midnight occurs in the selected city
+    if (lastLocalDate && currentDate !== lastLocalDate && !loading) {
+        lastLocalDate = currentDate;
+        getWeather(activeCity, true);
+    }
+}
+
+// Retrieve JSON data
 async function fetchJSON(url) {
     const response = await fetch(url, {
         signal: AbortSignal.timeout(15000)
@@ -34,7 +84,7 @@ async function fetchJSON(url) {
     return response.json();
 }
 
-// Find the correct city and state
+// Find city and state
 async function findLocation(search) {
     const parts = search.split(",").map(part => part.trim());
     const city = parts[0];
@@ -52,21 +102,24 @@ async function findLocation(search) {
     );
 
     const stateNames = {
-        ca: "california",
-        az: "arizona",
-        ny: "new york",
-        tx: "texas",
-        fl: "florida",
-        nv: "nevada",
-        wa: "washington",
-        il: "illinois",
-        or: "oregon",
-        co: "colorado",
-        ma: "massachusetts",
-        pa: "pennsylvania",
-        nj: "new jersey",
-        hi: "hawaii",
-        ak: "alaska"
+        al: "alabama", ak: "alaska", az: "arizona",
+        ar: "arkansas", ca: "california", co: "colorado",
+        ct: "connecticut", de: "delaware", fl: "florida",
+        ga: "georgia", hi: "hawaii", id: "idaho",
+        il: "illinois", in: "indiana", ia: "iowa",
+        ks: "kansas", ky: "kentucky", la: "louisiana",
+        me: "maine", md: "maryland", ma: "massachusetts",
+        mi: "michigan", mn: "minnesota", ms: "mississippi",
+        mo: "missouri", mt: "montana", ne: "nebraska",
+        nv: "nevada", nh: "new hampshire", nj: "new jersey",
+        nm: "new mexico", ny: "new york", nc: "north carolina",
+        nd: "north dakota", oh: "ohio", ok: "oklahoma",
+        or: "oregon", pa: "pennsylvania", ri: "rhode island",
+        sc: "south carolina", sd: "south dakota",
+        tn: "tennessee", tx: "texas", ut: "utah",
+        vt: "vermont", va: "virginia", wa: "washington",
+        wv: "west virginia", wi: "wisconsin", wy: "wyoming",
+        dc: "district of columbia"
     };
 
     const targetState = stateNames[state] || state;
@@ -91,10 +144,20 @@ async function findLocation(search) {
     return location;
 }
 
-async function getWeather(city) {
-    message.textContent = "Loading weather...";
-    weatherSection.hidden = true;
+// Retrieve weather
+async function getWeather(city, automatic = false) {
+    if (loading) return;
+
+    loading = true;
     button.disabled = true;
+
+    message.textContent = automatic
+        ? "Updating weather..."
+        : "Loading weather...";
+
+    if (!automatic) {
+        weatherSection.hidden = true;
+    }
 
     try {
         const location = await findLocation(city);
@@ -102,11 +165,10 @@ async function getWeather(city) {
         const latitude = location.latitude.toFixed(4);
         const longitude = location.longitude.toFixed(4);
 
-        const pointsURL =
+        const points = await fetchJSON(
             "https://api.weather.gov/points/" +
-            latitude + "," + longitude;
-
-        const points = await fetchJSON(pointsURL);
+            latitude + "," + longitude
+        );
 
         const [dailyData, hourlyData] = await Promise.all([
             fetchJSON(points.properties.forecast),
@@ -116,8 +178,15 @@ async function getWeather(city) {
         const current = hourlyData.properties.periods[0];
         const periods = dailyData.properties.periods;
 
+        activeTimezone = points.properties.timeZone;
+        activeCity = city;
+        lastLocalDate = getLocalDate(activeTimezone);
+        weatherValidTime = new Date(current.startTime);
+
         document.getElementById("cityName").textContent =
             location.name + ", " + location.admin1;
+
+        updateClock();
 
         document.getElementById("temperature").textContent =
             current.temperature + "°" + current.temperatureUnit;
@@ -136,12 +205,7 @@ async function getWeather(city) {
         document.getElementById("wind").textContent =
             current.windSpeed;
 
-        document.getElementById("updated").textContent =
-            "Hourly forecast valid at: " +
-            new Date(current.startTime).toLocaleString("en-US", {
-                timeZone: points.properties.timeZone
-            });
-
+        // Group forecasts using the city's local dates
         const days = {};
 
         periods.forEach(period => {
@@ -168,36 +232,49 @@ async function getWeather(city) {
         const forecast = document.getElementById("forecast");
         forecast.innerHTML = "";
 
+        // Display five complete forecast days
         Object.entries(days)
+            .filter(([date, day]) =>
+                date >= lastLocalDate &&
+                day.high !== null &&
+                day.low !== null
+            )
             .slice(0, 5)
             .forEach(([date, day]) => {
-                const dayName = new Date(date + "T12:00:00")
+
+                const dayName = new Date(date + "T12:00:00Z")
                     .toLocaleDateString("en-US", {
-                        weekday: "short"
+                        weekday: "short",
+                        timeZone: "UTC"
                     });
 
                 const card = document.createElement("div");
                 card.className = "forecast-card";
-
-                const high = day.high !== null
-                    ? day.high + "°"
-                    : "N/A";
-
-                const low = day.low !== null
-                    ? day.low + "°"
-                    : "N/A";
 
                 card.innerHTML = `
                     <p>${dayName}</p>
                     <div class="forecast-icon">
                         ${getWeatherIcon(day.description, day.isDay)}
                     </div>
-                    <p><strong>${high}</strong></p>
-                    <p class="low">${low}</p>
+                    <p><strong>${day.high}°</strong></p>
+                    <p class="low">${day.low}°</p>
                 `;
 
                 forecast.appendChild(card);
             });
+
+        // Display forecast and refresh timestamps
+        document.getElementById("updated").textContent =
+            "Forecast valid: " +
+            weatherValidTime.toLocaleString("en-US", {
+                timeZone: activeTimezone,
+                timeZoneName: "short"
+            }) +
+            " | Refreshed: " +
+            new Date().toLocaleTimeString("en-US", {
+                timeZone: activeTimezone
+            }) +
+            " | Auto-refresh: 5 min";
 
         document.querySelector("footer").innerHTML =
             'Weather data provided by ' +
@@ -215,10 +292,12 @@ async function getWeather(city) {
                 : error.message;
 
     } finally {
+        loading = false;
         button.disabled = false;
     }
 }
 
+// Handle search
 form.addEventListener("submit", function(event) {
     event.preventDefault();
 
@@ -229,6 +308,21 @@ form.addEventListener("submit", function(event) {
     }
 });
 
+// Update clock every second
+setInterval(updateClock, 1000);
+
+// Refresh weather every five minutes
+setInterval(() => {
+    getWeather(activeCity, true);
+}, 300000);
+
+// Refresh after returning to the browser tab
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) {
+        getWeather(activeCity, true);
+    }
+});
+
 // Default location
-cityInput.value = "Glendale, California";
-getWeather("Glendale, California");
+cityInput.value = activeCity;
+getWeather(activeCity);
